@@ -1,3 +1,13 @@
+# v1.0.1
+
+## 包名迁移与抖音 Play 版（`aweme.mobile`）支持
+
+- **包名规范化**：应用包名与命名空间统一调整为 `com.huimaotech.douyinnotifyevo`（由于包名变更，升级前请先卸载旧包名 `com.huimao.douyinnotifyevo` 版本）。
+- **新增抖音 Play 版支持**：监听源、清单可见性与点击跳转兜底新增 `com.ss.android.ugc.aweme.mobile`，并在诊断中心展示检测状态与版本。
+- **修复私信前缀误判**：修复 `N条未读私信: ...` 与 `私信了你: ...` 等抖音私信文案被误判为群聊消息的问题，准确提取未读计数与正文内容。
+
+---
+
 # v1.0.0
 
 ## 首个版本：免 ROOT 独立版抖音（Douyin）通知进化

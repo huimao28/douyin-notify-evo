@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Douyin Notify Evolution (`com.huimao.douyinnotifyevo`) is licensed under
+Douyin Notify Evolution (`com.huimaotech.douyinnotifyevo`) is licensed under
 `GPL-3.0-only`. It depends on the following open-source libraries:
 
 - **AndroidX / Jetpack** (Compose, Material 3, Activity, Core, Lifecycle,

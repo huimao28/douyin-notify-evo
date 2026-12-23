@@ -3,7 +3,7 @@
 -keepattributes SourceFile,LineNumberTable
 -renamesourcefileattribute SourceFile
 
--keep enum com.huimao.douyinnotifyevo.** {
+-keep enum com.huimaotech.douyinnotifyevo.** {
     public static **[] values();
     public static ** valueOf(java.lang.String);
     <fields>;

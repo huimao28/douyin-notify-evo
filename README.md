@@ -1,10 +1,10 @@
 # 抖音通知进化（独立版 / DNE）
 
-免 ROOT、不依赖 Nevolution 主应用的抖音（`com.ss.android.ugc.aweme`）与抖音极速版（`com.ss.android.ugc.aweme.lite`）通知增强工具。本应用通过 `NotificationListenerService` 监听抖音通知，按私信、群聊、评论与互动、推荐与直播推送分渠道处理，并以现代 `MessagingStyle` 重发，同时集成前台点击跳转中转、多源头像提取与圆形头像缓存、统一折叠、本地加密消息记录、BYOK 多 Provider 流式 AI 助手、隐私安全诊断与 Android Auto 会话展示。
+免 ROOT、不依赖 Nevolution 主应用的抖音（`com.ss.android.ugc.aweme` / `com.ss.android.ugc.aweme.mobile`）与抖音极速版（`com.ss.android.ugc.aweme.lite`）通知增强工具。本应用通过 `NotificationListenerService` 监听抖音通知，按私信、群聊、评论与互动、推荐与直播推送分渠道处理，并以现代 `MessagingStyle` 重发，同时集成前台点击跳转中转、多源头像提取与圆形头像缓存、统一折叠、本地加密消息记录、BYOK 多 Provider 流式 AI 助手、隐私安全诊断与 Android Auto 会话展示。
 
 ## 工作原理
 
-1. 监听抖音（`com.ss.android.ugc.aweme`）与抖音极速版（`com.ss.android.ugc.aweme.lite`）通知，自动跳过上传、播放、下载等常驻及进度类通知。
+1. 监听抖音（`com.ss.android.ugc.aweme` / `com.ss.android.ugc.aweme.mobile`）与抖音极速版（`com.ss.android.ugc.aweme.lite`）通知，自动跳过上传、播放、下载等常驻及进度类通知。
 2. 独立解析抖音通知格式：
    - **私信消息（`evo_dy_direct`）**：单聊私信，支持 `[N条]` 计数剥离与 `MessagingStyle` 会话聚合。
    - **群聊消息（`evo_dy_group`）**：群聊消息，识别发送者与 `[有人@我]` 标记。

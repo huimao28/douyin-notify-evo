@@ -10,6 +10,7 @@
     <!-- Public package visibility only; no private Douyin components. -->
     <queries>
         <package android:name="com.ss.android.ugc.aweme" />
+        <package android:name="com.ss.android.ugc.aweme.mobile" />
         <package android:name="com.ss.android.ugc.aweme.lite" />
         <package android:name="com.google.android.projection.gearhead" />
     </queries>
