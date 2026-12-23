@@ -123,6 +123,75 @@ class DouyinNotificationParserTest {
     }
 
     @Test
+    fun doesNotClassifyDouyinGenericPushChannelMessagesAsPromoPush() {
+        val unread = DouyinNotificationParser.parse(
+            title = "阿淼",
+            content = "2条未读私信: [表情]",
+            sourceChannelId = "push",
+        )
+        assertTrue(unread is ParsedDouyinNotification.DirectMessage)
+        val dmUnread = unread as ParsedDouyinNotification.DirectMessage
+        assertEquals("阿淼", dmUnread.sender)
+        assertEquals("[表情]", dmUnread.message)
+        assertEquals(2, dmUnread.unreadCount)
+        assertTrue(dmUnread.explicitCount)
+        assertEquals("DirectMessage", dmUnread.diagnosticName)
+
+        val action = DouyinNotificationParser.parse(
+            title = "阿淼",
+            content = "私信了你: [表情]",
+            sourceChannelId = "push",
+        )
+        assertTrue(action is ParsedDouyinNotification.DirectMessage)
+        val dmAction = action as ParsedDouyinNotification.DirectMessage
+        assertEquals("阿淼", dmAction.sender)
+        assertEquals("[表情]", dmAction.message)
+        assertEquals(1, dmAction.unreadCount)
+        assertEquals(false, dmAction.explicitCount)
+
+        val plainDm = DouyinNotificationParser.parse(
+            title = "阿淼",
+            content = "你好呀",
+            sourceChannelId = "push",
+        )
+        assertTrue(plainDm is ParsedDouyinNotification.DirectMessage)
+        val dmPlain = plainDm as ParsedDouyinNotification.DirectMessage
+        assertEquals("阿淼", dmPlain.sender)
+        assertEquals("你好呀", dmPlain.message)
+
+        val keywordDm = DouyinNotificationParser.parse(
+            title = "阿淼",
+            content = "私信了你: 快来领红包",
+            sourceChannelId = "push",
+        )
+        assertTrue(keywordDm is ParsedDouyinNotification.DirectMessage)
+        val dmKeyword = keywordDm as ParsedDouyinNotification.DirectMessage
+        assertEquals("阿淼", dmKeyword.sender)
+        assertEquals("快来领红包", dmKeyword.message)
+
+        val group = DouyinNotificationParser.parse(
+            title = "周末群",
+            content = "2条未读消息: 林林: 晚上见",
+            sourceChannelId = "push",
+        )
+        assertTrue(group is ParsedDouyinNotification.GroupMessage)
+        val grp = group as ParsedDouyinNotification.GroupMessage
+        assertEquals("周末群", grp.groupName)
+        assertEquals("林林", grp.sender)
+        assertEquals("晚上见", grp.message)
+        assertEquals(2, grp.unreadCount)
+        assertTrue(grp.explicitCount)
+
+        val livePush = DouyinNotificationParser.parse(
+            title = "直播提醒",
+            content = "某某主播 正在直播",
+            sourceChannelId = "push",
+        )
+        assertTrue(livePush is ParsedDouyinNotification.PushNotification)
+        assertEquals("PushNotification", livePush!!.diagnosticName)
+    }
+
+    @Test
     fun supportsDouyinMobileAndLitePackages() {
         assertEquals(DouyinSourceApp.DOUYIN, DouyinSourceApp.fromPackage("com.ss.android.ugc.aweme"))
         assertEquals(DouyinSourceApp.DOUYIN_MOBILE, DouyinSourceApp.fromPackage("com.ss.android.ugc.aweme.mobile"))

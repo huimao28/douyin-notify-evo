@@ -15,14 +15,20 @@ enum class InteractionKind(val defaultTitle: String) {
 
 /** Pure, Android-free parser for Douyin / Douyin Lite notification payloads. */
 sealed class ParsedDouyinNotification {
-    data class HiddenMessage(val unreadCount: Int = 1) : ParsedDouyinNotification()
+    abstract val diagnosticName: String
+
+    data class HiddenMessage(val unreadCount: Int = 1) : ParsedDouyinNotification() {
+        override val diagnosticName: String = "HiddenMessage"
+    }
 
     data class DirectMessage(
         val sender: String,
         val message: String,
         val unreadCount: Int = 1,
         val explicitCount: Boolean = false,
-    ) : ParsedDouyinNotification()
+    ) : ParsedDouyinNotification() {
+        override val diagnosticName: String = "DirectMessage"
+    }
 
     data class GroupMessage(
         val groupName: String,
@@ -31,19 +37,25 @@ sealed class ParsedDouyinNotification {
         val unreadCount: Int = 1,
         val explicitCount: Boolean = false,
         val mentionedMe: Boolean = false,
-    ) : ParsedDouyinNotification()
+    ) : ParsedDouyinNotification() {
+        override val diagnosticName: String = "GroupMessage"
+    }
 
     data class InteractionMessage(
         val kind: InteractionKind,
         val actor: String,
         val content: String,
         val unreadCount: Int = 1,
-    ) : ParsedDouyinNotification()
+    ) : ParsedDouyinNotification() {
+        override val diagnosticName: String = "InteractionMessage"
+    }
 
     data class PushNotification(
         val title: String,
         val content: String,
-    ) : ParsedDouyinNotification()
+    ) : ParsedDouyinNotification() {
+        override val diagnosticName: String = "PushNotification"
+    }
 }
 
 object DouyinNotificationParser {
@@ -86,8 +98,8 @@ object DouyinNotificationParser {
         "热门视频", "领红包", "金币", "签到领", "福利来袭",
     )
     private val PUSH_CHANNEL_HINTS = listOf(
-        "push", "recommend", "marketing", "promo", "advert", "ad_", "_ad",
-        "live", "hot", "discover", "feed", "mall", "shop", "activity", "system", "video",
+        "recommend", "marketing", "promo", "advert", "ad_", "_ad",
+        "live", "hot", "discover", "feed", "mall", "shop", "activity", "system",
     )
     private val CHAT_CHANNEL_HINTS = listOf(
         "im", "chat", "dm", "direct", "private", "group", "msg", "message",
@@ -97,10 +109,11 @@ object DouyinNotificationParser {
     )
 
     private val SENDER_COLON_SPACE = Regex("""^([^:：\n]{1,40})(?::\s+|：\s*)([\s\S]+)$""")
-    private val UNREAD_DM_PREFIX = Regex("""^(\d+)\s*条未读(?:私信|消息)(?:[:：]\s*|\s+)([\s\S]+)$""")
+    private val UNREAD_DM_PREFIX = Regex("""^(\d+)\s*条未读私信(?:[:：]\s*|\s+)([\s\S]+)$""")
+    private val UNREAD_MSG_PREFIX = Regex("""^(\d+)\s*条未读消息(?:[:：]\s*|\s+)([\s\S]+)$""")
     private val DIRECT_ACTION_PREFIX = Regex("""^(?:私信了你|给你发了私信|发来私信)(?:[:：]\s*|\s+)([\s\S]+)$""")
     private val DM_SENT_PHRASE = Regex(
-        """^(.+?)\s*(?:给你发了一条(?:私信|消息)|发来一条(?:私信|消息)|分享了一个(?:视频|作品|合集)给你|向你发起了聊天)$"""
+        """^(.+?)\s*(?:给你发了一条(?:私信|消息)|发来一条(?:私信|消息)|私信了你|分享了一个(?:视频|作品|合集)给你|向你发起了聊天)(?:[:：]\s*([\s\S]+))?$"""
     )
 
     fun parse(
@@ -145,6 +158,14 @@ object DouyinNotificationParser {
                 body = m.groupValues[2].trim()
             }
         }
+        UNREAD_MSG_PREFIX.matchEntire(body)?.let { m ->
+            val count = m.groupValues[1].toIntOrNull() ?: 1
+            if (count >= 1) {
+                unreadCount = count
+                explicitCount = count >= 2
+                body = m.groupValues[2].trim()
+            }
+        }
         DIRECT_ACTION_PREFIX.matchEntire(body)?.let { m ->
             explicitDirectMessage = true
             body = m.groupValues[1].trim()
@@ -160,13 +181,15 @@ object DouyinNotificationParser {
             }
         }
 
-        parseInteraction(cleanTitle, body, channelLower, unreadCount)?.let { return it }
+        if (!explicitDirectMessage) {
+            parseInteraction(cleanTitle, body, channelLower, unreadCount)?.let { return it }
 
-        if (isPushNotification(cleanTitle, body, channelLower)) {
-            return ParsedDouyinNotification.PushNotification(
-                title = if (cleanTitle in GENERIC_TITLES) "抖音推荐" else cleanTitle,
-                content = body,
-            )
+            if (isPushNotification(cleanTitle, body, channelLower)) {
+                return ParsedDouyinNotification.PushNotification(
+                    title = if (cleanTitle in GENERIC_TITLES) "抖音推荐" else cleanTitle,
+                    content = body,
+                )
+            }
         }
 
         var mentionedMe = false
@@ -209,10 +232,11 @@ object DouyinNotificationParser {
         if (cleanTitle in GENERIC_TITLES) {
             DM_SENT_PHRASE.matchEntire(body)?.let { m ->
                 val sender = m.groupValues[1].trim()
+                val msg = m.groupValues[2].trim().ifEmpty { body }
                 if (sender.isNotEmpty()) {
                     return ParsedDouyinNotification.DirectMessage(
                         sender = sender,
-                        message = body,
+                        message = msg,
                         unreadCount = unreadCount,
                         explicitCount = explicitCount,
                     )

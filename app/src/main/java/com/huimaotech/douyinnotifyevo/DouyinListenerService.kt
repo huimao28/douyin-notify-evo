@@ -219,7 +219,7 @@ class DouyinListenerService : NotificationListenerService() {
         lastNotificationSchema =
             "app=${sourceApp.wireName} ch=${sourceChannelId ?: "null"} flags=0x${Integer.toHexString(notification.flags)} " +
                 "cat=${category ?: "null"} hasTitle=${!title.isNullOrBlank()} hasText=${!text.isNullOrBlank()} " +
-                "parsed=${parsed?.javaClass?.simpleName ?: "null"}"
+                "parsed=${parsed?.diagnosticName ?: "null"}"
 
         if (parsed == null) {
             InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.PARSE_SKIPPED)
@@ -395,7 +395,8 @@ class DouyinListenerService : NotificationListenerService() {
         val isDuplicate = last != null &&
             last.sender == senderName &&
             last.text == messageText &&
-            kotlin.math.abs(postTime - last.timestamp) < 1_500L
+            kotlin.math.abs(postTime - last.timestamp) < 1_500L &&
+            !(explicitCount && unreadCount > conv.lastCounter)
         if (!isDuplicate) {
             conv.messages.add(ChatMessage(text = messageText, sender = senderName, timestamp = postTime))
             if (conv.messages.size > DouyinUnreadTrimPolicy.MAX_HISTORY_MESSAGES) {

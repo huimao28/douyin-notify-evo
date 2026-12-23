@@ -1011,7 +1011,7 @@ private fun CoreSection(state: SettingsUiState, actions: SettingsActions) {
         )
 
         Column {
-            SettingsGroupHeader("消息类型与渠道（com.ss.android.ugc.aweme）")
+            SettingsGroupHeader("消息类型与渠道（抖音 / Play 版 / 极速版）")
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 SettingsSwitchTile(
                     title = "群聊进化",
@@ -1029,7 +1029,7 @@ private fun CoreSection(state: SettingsUiState, actions: SettingsActions) {
                 )
                 SettingsSwitchTile(
                     title = "推荐与营销推送进化",
-                    description = "默认关闭（忽略官方推荐、热门笔记、直播与营销推送）；开启后归入低优先级推送渠道",
+                    description = "默认关闭（忽略官方推荐、热门视频、直播与营销推送）；开启后归入低优先级推送渠道",
                     checked = state.pushEvolutionEnabled,
                     shape = settingsGroupItemShape(2, 5),
                     onCheckedChange = actions.setPushEvolutionEnabled,
