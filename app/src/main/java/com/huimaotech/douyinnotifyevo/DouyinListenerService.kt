@@ -173,12 +173,16 @@ class DouyinListenerService : NotificationListenerService() {
                 val closed = closeOtherBubbles(this, keepNid = sbn.id, onlyOpened = false)
                 if (closed > 0) {
                     Log.i(TAG, "Closed $closed other active bubble(s) on shade open for keepNid=${sbn.id}")
+                } else {
+                    refreshSummaries(this)
                 }
             }
             BubbleOpenTrigger.FROM_STACK -> {
                 val closed = closeOtherBubbles(this, keepNid = sbn.id, onlyOpened = true)
                 if (closed > 0) {
                     Log.i(TAG, "Closed $closed other opened bubble(s) on stack open for keepNid=${sbn.id}")
+                } else {
+                    refreshSummaries(this)
                 }
             }
         }
@@ -477,6 +481,9 @@ class DouyinListenerService : NotificationListenerService() {
         if (sbn.packageName == packageName) {
             if (sourceUserForProcessing(sbn) != null) {
                 bubbleExclusivity.onNotificationRemoved(sbn.id)
+                if (sbn.id !in NON_CONVERSATION_NOTIFICATION_IDS) {
+                    refreshSummaries(this, excludeIds = setOf(sbn.id))
+                }
             }
             return
         }
@@ -509,6 +516,8 @@ class DouyinListenerService : NotificationListenerService() {
         }
         @Volatile var lastNotificationSchema: String = "尚未收到抖音通知"
             private set
+
+        internal fun nonConversationNotificationIds(): Set<Int> = NON_CONVERSATION_NOTIFICATION_IDS
 
         fun isListenerConnected(): Boolean = listenerConnected.get()
 
@@ -550,7 +559,7 @@ class DouyinListenerService : NotificationListenerService() {
                 onlyOpened = onlyOpened,
                 previouslyOpenedIds = previouslyOpened,
             )
-            var closedCount = 0
+            val closedIds = LinkedHashSet<Int>()
             for (targetId in targets) {
                 val matching = active.firstOrNull { it.id == targetId }
                 if (matching != null) {
@@ -560,12 +569,12 @@ class DouyinListenerService : NotificationListenerService() {
                 }
                 ConversationStore.remove(targetId, currentUserId)
                 bubbleExclusivity.onNotificationRemoved(targetId)
-                closedCount++
+                closedIds.add(targetId)
             }
-            if (closedCount > 0) {
-                refreshSummaries(context)
+            if (closedIds.isNotEmpty()) {
+                refreshSummaries(context, excludeIds = closedIds)
             }
-            return closedCount
+            return closedIds.size
         }
 
         fun repostConversation(context: Context, conv: Conversation, silent: Boolean): Boolean {
@@ -589,12 +598,12 @@ class DouyinListenerService : NotificationListenerService() {
             nm.cancel(nid)
             bubbleExclusivity.onNotificationRemoved(nid)
             ConversationShortcuts.remove(context, nid, sourceUserId)
-            refreshSummaries(context)
+            refreshSummaries(context, excludeIds = setOf(nid))
         }
 
-        fun refreshSummaries(context: Context) {
+        fun refreshSummaries(context: Context, excludeIds: Set<Int> = emptySet()) {
             val nm = notificationManager(context) ?: return
-            val summary = NotificationFactory.buildSummaryNotification(context)
+            val summary = NotificationFactory.buildSummaryNotification(context, excludeIds)
             if (summary != null) {
                 nm.notify(NotificationFactory.SUMMARY_ID_UNIFIED, summary)
             } else {
