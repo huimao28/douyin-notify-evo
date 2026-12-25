@@ -12,6 +12,10 @@
    - **推荐与直播推送（`evo_dy_push`）**：视频推荐、开播提醒、商城与活动营销推送（**默认忽略不进化**，可在设置中开启并归入低优先级渠道）。
 3. 先校验通知权限并成功发布进化版通知，再取消原通知；点击通知经由无历史前台跳转页转发原入口并在需要时自动拉起抖音直达对应页面。
 
+## 匿名使用统计与隐私
+
+可在「设置 → 隐私与本地记录」中随时关闭「匿名使用统计」，关闭后完全不上报。开启时仅通过独立转发接口上报本地随机生成的 UUID（`client_id`）及白名单字段（`app_id`、`app_version`、`android_version`、`device_brand`、`feature`、`engagement_time_msec`、`session_id`），事件仅限 `app_open`、`notification_processed`（按 6 小时节流）、`feature_used`、`app_update`；绝不收集任何通知标题或正文、联系人、账号、设备硬件标识、IP 或 UA。
+
 ## 构建与测试
 
 - 本地：Android Studio（`minSdk 26`、`compileSdk 36`、`targetSdk 35`、Java 17、Gradle 8.11.1）。

@@ -337,6 +337,7 @@ class DouyinListenerService : NotificationListenerService() {
         }
 
         HistoryRecorder.recordEvolved(this, conv)
+        AppTelemetry.trackNotificationProcessed(this)
         InMemoryDiagnostics.record(sourceUserId, DiagnosticStage.EVOLVED)
 
         if (conv.type == ConversationType.DIRECT || conv.type == ConversationType.GROUP) {
