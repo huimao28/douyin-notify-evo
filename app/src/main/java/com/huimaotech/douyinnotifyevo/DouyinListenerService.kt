@@ -8,6 +8,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
@@ -119,6 +120,7 @@ class DouyinListenerService : NotificationListenerService() {
         KeepAliveCoordinator.restoreIfEnabled(this)
         ConversationStore.removeOtherUsers(CurrentUserScope.id())
         reconcileNotifications(this)
+        seedOwnBubbleStates()
         try {
             val liveData = CarConnection(this).type
             androidAutoLiveData = liveData
@@ -129,9 +131,63 @@ class DouyinListenerService : NotificationListenerService() {
         InMemoryDiagnostics.record(CurrentUserScope.id(), DiagnosticStage.LISTENER_CONNECTED)
     }
 
+    private fun seedOwnBubbleStates() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val nm = notificationManager(this) ?: return
+        val active = runCatching { nm.activeNotifications?.toList().orEmpty() }
+            .getOrDefault(emptyList())
+        val snapshots = active
+            .filter { it.id !in NON_CONVERSATION_NOTIFICATION_IDS }
+            .mapNotNull { sbn ->
+                val n = sbn.notification ?: return@mapNotNull null
+                val isBubble = (n.flags and Notification.FLAG_BUBBLE) != 0
+                val meta = n.bubbleMetadata
+                val isOpened = isBubble && meta != null &&
+                    (meta.isNotificationSuppressed || meta.autoExpandBubble)
+                ActiveOwnBubbleSnapshot(
+                    id = sbn.id,
+                    isBubble = isBubble,
+                    isOpened = isOpened,
+                )
+            }
+        bubbleExclusivity.seedFromActive(snapshots)
+    }
+
+    private fun handleOwnNotificationPosted(sbn: StatusBarNotification) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (sourceUserForProcessing(sbn) == null) return
+        if (sbn.id in NON_CONVERSATION_NOTIFICATION_IDS) return
+        val n = sbn.notification ?: return
+        val isBubble = (n.flags and Notification.FLAG_BUBBLE) != 0
+        val meta = n.bubbleMetadata
+        val trigger = bubbleExclusivity.onOwnNotificationPosted(
+            nid = sbn.id,
+            isBubble = isBubble,
+            isSuppressed = isBubble && meta?.isNotificationSuppressed == true,
+            isAutoExpand = isBubble && meta?.autoExpandBubble == true,
+            nowMillis = SystemClock.elapsedRealtime(),
+        )
+        when (trigger) {
+            BubbleOpenTrigger.NONE -> Unit
+            BubbleOpenTrigger.FROM_SHADE -> {
+                val closed = closeOtherBubbles(this, keepNid = sbn.id, onlyOpened = false)
+                if (closed > 0) {
+                    Log.i(TAG, "Closed $closed other active bubble(s) on shade open for keepNid=${sbn.id}")
+                }
+            }
+            BubbleOpenTrigger.FROM_STACK -> {
+                val closed = closeOtherBubbles(this, keepNid = sbn.id, onlyOpened = true)
+                if (closed > 0) {
+                    Log.i(TAG, "Closed $closed other opened bubble(s) on stack open for keepNid=${sbn.id}")
+                }
+            }
+        }
+    }
+
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
         listenerConnected.set(false)
+        bubbleExclusivity.clear()
         androidAutoLiveData?.removeObserver(androidAutoObserver)
         androidAutoLiveData = null
         InMemoryDiagnostics.record(CurrentUserScope.id(), DiagnosticStage.LISTENER_DISCONNECTED)
@@ -153,6 +209,10 @@ class DouyinListenerService : NotificationListenerService() {
     @Suppress("DEPRECATION")
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        if (sbn.packageName == packageName) {
+            handleOwnNotificationPosted(sbn)
+            return
+        }
         val sourceApp = DouyinSourceApp.fromPackage(sbn.packageName) ?: return
         InMemoryDiagnostics.record(sbn.userId, DiagnosticStage.RECEIVED)
         if (!Prefs.isEnabled(this)) {
@@ -413,7 +473,14 @@ class DouyinListenerService : NotificationListenerService() {
         rankingMap: RankingMap?,
         reason: Int,
     ) {
-        if (sbn == null || DouyinSourceApp.fromPackage(sbn.packageName) == null) return
+        if (sbn == null) return
+        if (sbn.packageName == packageName) {
+            if (sourceUserForProcessing(sbn) != null) {
+                bubbleExclusivity.onNotificationRemoved(sbn.id)
+            }
+            return
+        }
+        if (DouyinSourceApp.fromPackage(sbn.packageName) == null) return
         val marker = Triple(sbn.userId, sbn.key, sbn.postTime)
         val removedOwn = ownRemovals.remove(marker)
         if (removedOwn || reason == REASON_LISTENER_CANCEL || reason == REASON_LISTENER_CANCEL_ALL) {
@@ -434,6 +501,12 @@ class DouyinListenerService : NotificationListenerService() {
     companion object {
         private const val TAG = "DNE.Listener"
         private val listenerConnected = AtomicBoolean(false)
+        private val bubbleExclusivity = BubbleExclusivityTracker()
+        private val NON_CONVERSATION_NOTIFICATION_IDS: Set<Int> = buildSet {
+            add(NotificationFactory.SUMMARY_ID_UNIFIED)
+            UnifiedConversationFoldingPolicy.LEGACY_SUMMARY_IDS.forEach(::add)
+            add(OptionalKeepAliveService.NOTIFICATION_ID)
+        }
         @Volatile var lastNotificationSchema: String = "尚未收到抖音通知"
             private set
 
@@ -442,12 +515,66 @@ class DouyinListenerService : NotificationListenerService() {
         private fun notificationManager(context: Context): NotificationManager? =
             context.getSystemService(NotificationManager::class.java)
 
+        /** Records a trampoline bubble launch and closes other already-opened bubbles. */
+        fun onBubbleLaunched(context: Context, keepNid: Int): Int {
+            bubbleExclusivity.onBubbleLaunched(keepNid)
+            return closeOtherBubbles(context, keepNid, onlyOpened = true)
+        }
+
+        /**
+         * Closes other active bubbles created by this app via NotificationManager.cancel,
+         * without demoting notifications or removing conversation shortcuts/channels.
+         */
+        fun closeOtherBubbles(context: Context, keepNid: Int, onlyOpened: Boolean): Int {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
+            val nm = notificationManager(context) ?: return 0
+            val currentUserId = CurrentUserScope.id()
+            val active = runCatching { nm.activeNotifications?.toList().orEmpty() }
+                .getOrDefault(emptyList())
+            val previouslyOpened = if (onlyOpened) bubbleExclusivity.openedIdsSnapshot() else emptySet()
+            val targets = BubbleExclusivityPolicy.otherBubbleIdsToClose(
+                active = active.map { sbn ->
+                    val n = sbn.notification
+                    val isBubble = n != null && (n.flags and Notification.FLAG_BUBBLE) != 0
+                    val meta = n?.bubbleMetadata
+                    val isOpened = isBubble && meta != null &&
+                        (meta.isNotificationSuppressed || meta.autoExpandBubble)
+                    ActiveOwnNotification(
+                        id = sbn.id,
+                        isBubble = isBubble,
+                        isOpened = isOpened,
+                    )
+                },
+                keepNid = keepNid,
+                ignoredIds = NON_CONVERSATION_NOTIFICATION_IDS,
+                onlyOpened = onlyOpened,
+                previouslyOpenedIds = previouslyOpened,
+            )
+            var closedCount = 0
+            for (targetId in targets) {
+                val matching = active.firstOrNull { it.id == targetId }
+                if (matching != null) {
+                    nm.cancel(matching.tag, targetId)
+                } else {
+                    nm.cancel(targetId)
+                }
+                ConversationStore.remove(targetId, currentUserId)
+                bubbleExclusivity.onNotificationRemoved(targetId)
+                closedCount++
+            }
+            if (closedCount > 0) {
+                refreshSummaries(context)
+            }
+            return closedCount
+        }
+
         fun repostConversation(context: Context, conv: Conversation, silent: Boolean): Boolean {
             if (!CurrentUserScope.accepts(conv)) return false
             val nm = notificationManager(context) ?: return false
             if (conv.type == ConversationType.DIRECT || conv.type == ConversationType.GROUP) {
                 ConversationShortcuts.publish(context, conv)
             }
+            bubbleExclusivity.noteConversationPosted(conv.nid, SystemClock.elapsedRealtime())
             nm.notify(
                 conv.nid,
                 NotificationFactory.buildConversationNotification(context, conv, silent),
@@ -460,6 +587,7 @@ class DouyinListenerService : NotificationListenerService() {
             if (sourceUserId != CurrentUserScope.id()) return
             val nm = notificationManager(context) ?: return
             nm.cancel(nid)
+            bubbleExclusivity.onNotificationRemoved(nid)
             ConversationShortcuts.remove(context, nid, sourceUserId)
             refreshSummaries(context)
         }
@@ -488,6 +616,7 @@ class DouyinListenerService : NotificationListenerService() {
             val currentUserId = CurrentUserScope.id()
             val allConvs = ConversationStore.all()
             allConvs.filter { it.sourceUserId == currentUserId }.forEach { nm.cancel(it.nid) }
+            bubbleExclusivity.clear()
             ConversationShortcuts.removeAll(context, allConvs)
             nm.cancel(NotificationFactory.SUMMARY_ID_UNIFIED)
             UnifiedConversationFoldingPolicy.LEGACY_SUMMARY_IDS.forEach(nm::cancel)
