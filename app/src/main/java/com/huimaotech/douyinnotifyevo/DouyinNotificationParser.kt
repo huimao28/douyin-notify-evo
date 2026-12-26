@@ -358,6 +358,35 @@ object DouyinNotificationParser {
         return true
     }
 
+    /**
+     * DIRECT and GROUP share one chat namespace so group messages that omit a
+     * "sender: body" prefix (for example stickers, images, or consecutive pushes)
+     * map to the same notification ID, identity binding, and avatar cache entry
+     * as normal group messages from the same group.
+     */
+    fun identityScope(type: ConversationType): String = when (type) {
+        ConversationType.DIRECT, ConversationType.GROUP -> "CHAT"
+        else -> type.name
+    }
+
+    fun chatConversationKey(sourceApp: DouyinSourceApp, title: String): String =
+        "${sourceApp.wireName}:chat:$title"
+
+    /**
+     * Once a conversation has been identified as GROUP, a subsequent message without
+     * a sender prefix parsed as DIRECT keeps the conversation as GROUP rather than
+     * demoting it back to a private chat.
+     */
+    fun mergeConversationType(
+        existing: ConversationType,
+        incoming: ConversationType,
+    ): ConversationType =
+        if (existing == ConversationType.GROUP && incoming == ConversationType.DIRECT) {
+            ConversationType.GROUP
+        } else {
+            incoming
+        }
+
     fun conversationNid(key: String): Int {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(key.toByteArray(StandardCharsets.UTF_8))

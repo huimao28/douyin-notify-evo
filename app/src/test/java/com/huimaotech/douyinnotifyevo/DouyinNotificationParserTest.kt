@@ -217,4 +217,44 @@ class DouyinNotificationParserTest {
             DouyinNotificationParser.conversationNid("dy:dm:b"),
         )
     }
+
+    @Test
+    fun unifiesDirectAndGroupChatIdentityAndKeepsGroupSticky() {
+        val groupMsg = DouyinNotificationParser.parse(
+            title = "ORFC拉力赛事群",
+            content = "Archetype: 为什么我的 Steam 搜不出游戏?",
+        ) as ParsedDouyinNotification.GroupMessage
+        val bareMsg = DouyinNotificationParser.parse(
+            title = "ORFC拉力赛事群",
+            content = "谢谢啦",
+        ) as ParsedDouyinNotification.DirectMessage
+
+        val groupKey = DouyinNotificationParser.chatConversationKey(DouyinSourceApp.DOUYIN, groupMsg.groupName)
+        val bareKey = DouyinNotificationParser.chatConversationKey(DouyinSourceApp.DOUYIN, bareMsg.sender)
+        assertEquals(groupKey, bareKey)
+        assertEquals(
+            DouyinNotificationParser.conversationNid(groupKey),
+            DouyinNotificationParser.conversationNid(bareKey),
+        )
+        assertEquals(
+            DouyinNotificationParser.identityScope(ConversationType.DIRECT),
+            DouyinNotificationParser.identityScope(ConversationType.GROUP),
+        )
+        assertNotEquals(
+            DouyinNotificationParser.identityScope(ConversationType.GROUP),
+            DouyinNotificationParser.identityScope(ConversationType.INTERACTION),
+        )
+        assertEquals(
+            ConversationType.GROUP,
+            DouyinNotificationParser.mergeConversationType(ConversationType.GROUP, ConversationType.DIRECT),
+        )
+        assertEquals(
+            ConversationType.GROUP,
+            DouyinNotificationParser.mergeConversationType(ConversationType.DIRECT, ConversationType.GROUP),
+        )
+        assertEquals(
+            ConversationType.DIRECT,
+            DouyinNotificationParser.mergeConversationType(ConversationType.UNKNOWN, ConversationType.DIRECT),
+        )
+    }
 }
