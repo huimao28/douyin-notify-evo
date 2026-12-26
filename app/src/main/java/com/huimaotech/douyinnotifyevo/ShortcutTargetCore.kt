@@ -7,10 +7,11 @@ package com.huimaotech.douyinnotifyevo
 /** Android-free shortcut routing policy for Douyin bubble direct launch and trampoline fallback. */
 object ShortcutTargetCore {
     const val EXTRA_ROUTE_VERSION = "dne_route_v"
-    const val ROUTE_VERSION = 1
+    const val ROUTE_VERSION = 2
 
     private val ROUTE_ID_KEYS = listOf(
         "conversation_id",
+        "cid",
         "chat_id",
         "group_id",
         "target_id",
@@ -23,6 +24,31 @@ object ShortcutTargetCore {
         "url",
         "route",
         "link",
+    )
+
+    private val URI_CONVERSATION_QUERY_KEYS = listOf(
+        "conversation_id",
+        "cid",
+        "chat_id",
+        "group_id",
+        "session_id",
+        "peer_id",
+        "to_user_id",
+        "target_id",
+        "sec_uid",
+        "uid",
+        "user_id",
+    )
+
+    private val TRANSIENT_URI_QUERY_KEYS = setOf(
+        "msg_id",
+        "message_id",
+        "rid",
+        "rid64",
+        "push_id",
+        "gd_label",
+        "timestamp",
+        "ts",
     )
 
     private const val MAX_EXTRAS_COUNT = 64
@@ -40,6 +66,12 @@ object ShortcutTargetCore {
             get() = exported && activityEnabled && applicationEnabled && permission.isNullOrEmpty()
     }
 
+    data class ResolvedActivityCandidate(
+        val packageName: String,
+        val className: String,
+        val access: LauncherAccess,
+    )
+
     data class OwnShortcut(
         val id: String,
         val componentPackage: String?,
@@ -48,6 +80,21 @@ object ShortcutTargetCore {
         val dataUri: String? = null,
         val extras: Map<String, Any> = emptyMap(),
     )
+
+    fun routeVersionOf(extras: Map<String, Any?>): Int? = asIntOrNull(extras[EXTRA_ROUTE_VERSION])
+
+    fun selectResolvedActivity(
+        candidates: Iterable<ResolvedActivityCandidate>,
+        expectedPackage: String,
+        launcherClassName: String?,
+    ): ResolvedActivityCandidate? {
+        val usable = candidates.filter { it.packageName == expectedPackage && it.access.usable }
+        if (usable.isEmpty()) return null
+        if (!launcherClassName.isNullOrBlank()) {
+            usable.firstOrNull { it.className != launcherClassName }?.let { return it }
+        }
+        return usable.first()
+    }
 
     fun kind(learnedRoute: LearnedDouyinRoute?, directChatEnabled: Boolean, launcherUsable: Boolean): Kind =
         if (learnedRoute != null &&
@@ -76,6 +123,36 @@ object ShortcutTargetCore {
         return result
     }
 
+    fun canonicalUriRouteKey(dataUri: String): String {
+        val trimmed = dataUri.trim()
+        val queryStart = trimmed.indexOf('?')
+        if (queryStart < 0 || queryStart >= trimmed.lastIndex) return trimmed
+        val base = trimmed.substring(0, queryStart)
+        val rawQuery = trimmed.substring(queryStart + 1).substringBefore('#')
+        val pairs = rawQuery.split('&').mapNotNull { part ->
+            if (part.isBlank()) return@mapNotNull null
+            val eq = part.indexOf('=')
+            if (eq <= 0) return@mapNotNull null
+            val key = part.substring(0, eq).trim()
+            val value = part.substring(eq + 1).trim()
+            if (key.isEmpty() || value.isEmpty()) null else key to value
+        }
+        if (pairs.isEmpty()) return trimmed
+        val byLowerKey = pairs.associate { (k, v) -> k.lowercase() to (k to v) }
+        for (preferred in URI_CONVERSATION_QUERY_KEYS) {
+            val matched = byLowerKey[preferred]
+            if (matched != null) {
+                return "$base?${matched.first}=${matched.second}"
+            }
+        }
+        val stablePairs = pairs.filterNot { (k, _) -> k.lowercase() in TRANSIENT_URI_QUERY_KEYS }
+        return if (stablePairs.isNotEmpty()) {
+            "$base?${stablePairs.joinToString("&") { (k, v) -> "$k=$v" }}"
+        } else {
+            trimmed
+        }
+    }
+
     fun extractRoute(
         rawExtras: Map<String, Any?>,
         sourcePackage: String = DouyinSourceApp.PACKAGE_NAME,
@@ -88,7 +165,7 @@ object ShortcutTargetCore {
         val matchedId = ROUTE_ID_KEYS.firstNotNullOfOrNull { key ->
             asTrimmedString(safeExtras[key]).takeIf { it.isNotEmpty() }?.let { "$key=$it" }
         }
-        val routeKey = matchedId ?: cleanDataUri ?: return null
+        val routeKey = matchedId ?: cleanDataUri?.let(::canonicalUriRouteKey) ?: return null
         return LearnedDouyinRoute(
             routeKey = routeKey,
             sourcePackage = sourcePackage,
@@ -107,7 +184,7 @@ object ShortcutTargetCore {
             it.id == stableId &&
                 DouyinSourceApp.fromPackage(it.componentPackage) != null &&
                 !it.componentClass.isNullOrEmpty() &&
-                asIntOrNull(it.extras[EXTRA_ROUTE_VERSION]) == ROUTE_VERSION
+                routeVersionOf(it.extras) == ROUTE_VERSION
         }?.let { shortcut ->
             extractRoute(
                 rawExtras = shortcut.extras.filterKeys { it != EXTRA_ROUTE_VERSION },

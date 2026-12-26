@@ -124,24 +124,37 @@ object ManualConversationLearning {
                         status = "回调对应的通知已失效；已停止本次自动重试"
                         if (auto) automaticFailed(conv, DiagnosticStage.AUTO_LEARN_RESULT, dispatched = true)
                     } else {
-                        lastCallbackSchema = ConversationShortcuts.describeIntentSchema(intent)
-                        val verbatimIntent = ConversationShortcuts.validateAndCopyCallbackIntent(activity, intent)
+                        lastCallbackSchema = ConversationShortcuts.describeIntentSchema(
+                            context = activity,
+                            intent = intent,
+                            preferredSourceApp = conv.sourceApp,
+                        )
+                        val verbatimIntent = ConversationShortcuts.validateAndCopyCallbackIntent(
+                            context = activity,
+                            intent = intent,
+                            preferredSourceApp = conv.sourceApp,
+                        )
                         val route = try {
-                            val callbackComponent = intent?.component
-                                ?.takeIf { DouyinSourceApp.fromPackage(it.packageName) != null }
-                                ?.className
+                            val resolvedComp = verbatimIntent?.component
+                                ?: intent?.component?.takeIf { DouyinSourceApp.fromPackage(it.packageName) != null }
                             val primitiveExtras = ConversationShortcuts.extractPrimitiveExtras(intent?.extras)
                             ShortcutTargetCore.extractRoute(
                                 rawExtras = primitiveExtras,
-                                sourcePackage = conv.sourceApp.packageName,
-                                targetClass = callbackComponent,
+                                sourcePackage = resolvedComp?.packageName ?: conv.sourceApp.packageName,
+                                targetClass = resolvedComp?.className,
                                 action = intent?.action,
                                 dataUri = intent?.dataString,
                             )
                         } catch (_: RuntimeException) {
                             null
                         }
-                        if (verbatimIntent == null && route == null) {
+                        val launchableFallback = if (verbatimIntent == null && route != null) {
+                            ConversationShortcuts.directIntent(activity, route)
+                        } else {
+                            null
+                        }
+                        val effectiveIntent = verbatimIntent ?: launchableFallback
+                        if (effectiveIntent == null) {
                             status = if (auto) {
                                 "回调未包含可直达的公开入口；已停止自动重试"
                             } else {
@@ -155,9 +168,7 @@ object ManualConversationLearning {
                                 conv.conversationStableId = ConversationIdentityStore.bindLearnedRoute(activity, conv, route)
                                 conv.conversationIdentityKind = ConversationIdentityStore.Kind.STABLE
                             }
-                            if (verbatimIntent != null) {
-                                ConversationShortcuts.putLearnedIntent(ConversationShortcuts.shortcutId(conv), verbatimIntent)
-                            }
+                            ConversationShortcuts.putLearnedIntent(ConversationShortcuts.shortcutId(conv), effectiveIntent)
                             conv.shortcutPushed = false
                             if (supersededId != conv.conversationStableId) {
                                 ConversationShortcuts.retireSupersededShortcut(activity, supersededId)

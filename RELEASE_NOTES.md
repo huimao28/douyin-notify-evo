@@ -1,3 +1,13 @@
+# v1.0.8
+
+## 修复抖音消息气泡打开首页推荐而非对应会话
+
+- **支持隐式深链 Activity 解析**：抖音通知学习回调返回隐式深链 Intent（`comp=null`、`ACTION_VIEW` + `data` URI）；此前会错误回退绑定至 `SplashActivity`，导致点击气泡只打开抖音首页推荐。现改为通过 `PackageManager.queryIntentActivities` 解析抖音包内真正处理该深链的公开 Activity 并直接绑定。
+- **自动原地升级旧版 Shortcut**：将直达路由版本升级为 `v2`，升级安装后收到消息时自动重解析并修复旧版已持久化但误绑到 `SplashActivity` 的深链 Shortcut（保留原会话 ID 与气泡权限，无需手动清除学习结果）。
+- **深链稳定身份去噪与诊断增强**：计算稳定会话 ID 时自动忽略单条消息的 `msg_id` 等瞬态查询参数（跳转仍完整保留原 URI），并在诊断中心回调结构中补充脱敏的 `pkg`、`scheme` 与 `resolved` 目标 Activity 信息。
+
+---
+
 # v1.0.7
 
 ## 修复同一群聊消息分裂为两条通知卡片
