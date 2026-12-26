@@ -1,20 +1,20 @@
 {
-  "tag_name": "v1.0.7",
-  "name": "抖音通知进化 v1.0.7",
-  "body": "# v1.0.7\n\n## 修复同一群聊消息分裂为两条通知卡片\n\n- **统一私聊与群聊的通知 ID、会话身份与头像缓存命名空间**：当抖音群聊收到不带 `发言人: 正文` 前缀的消息（如表情、图片、连续推送或系统提示）时，不再因临时按私聊解析而生成不同 `nid` 导致同一个群聊分裂成两条通知卡片。\n- **群聊类型自动升级与黏性保持**：先收到无发言人前缀消息、后收到正常群消息时自动合并进同一会话并升级为群聊；已识别为群聊的会话后续再收到无发言人前缀消息时保持群聊类型不变，且不破坏已学习的会话 Shortcut 与气泡路由。\n",
-  "html_url": "https://github.com/huimao28/douyin-notify-evo/releases/tag/v1.0.7",
+  "tag_name": "v1.0.8",
+  "name": "抖音通知进化 v1.0.8",
+  "body": "# v1.0.8\n\n## 修复抖音消息气泡打开首页推荐而非对应会话\n\n- **支持隐式深链 Activity 解析**：抖音通知学习回调返回隐式深链 Intent（`comp=null`、`ACTION_VIEW` + `data` URI）；此前会错误回退绑定至 `SplashActivity`，导致点击气泡只打开抖音首页推荐。现改为通过 `PackageManager.queryIntentActivities` 解析抖音包内真正处理该深链的公开 Activity 并直接绑定。\n- **自动原地升级旧版 Shortcut**：将直达路由版本升级为 `v2`，升级安装后收到消息时自动重解析并修复旧版已持久化但误绑到 `SplashActivity` 的深链 Shortcut（保留原会话 ID 与气泡权限，无需手动清除学习结果）。\n- **深链稳定身份去噪与诊断增强**：计算稳定会话 ID 时自动忽略单条消息的 `msg_id` 等瞬态查询参数（跳转仍完整保留原 URI），并在诊断中心回调结构中补充脱敏的 `pkg`、`scheme` 与 `resolved` 目标 Activity 信息。\n",
+  "html_url": "https://github.com/huimao28/douyin-notify-evo/releases/tag/v1.0.8",
   "prerelease": false,
-  "created_at": "2026-12-26T04:11:02Z",
+  "created_at": "2026-12-26T09:37:08Z",
   "assets": [
     {
-      "browser_download_url": "https://github.com/huimao28/douyin-notify-evo/releases/download/v1.0.7/app-release.apk",
+      "browser_download_url": "https://github.com/huimao28/douyin-notify-evo/releases/download/v1.0.8/app-release.apk",
       "content_type": "application/vnd.android.package-archive",
-      "created_at": "2026-12-26T04:15:43Z",
-      "id": 944390576,
+      "created_at": "2026-12-26T09:42:34Z",
+      "id": 945629786,
       "name": "app-release.apk",
       "size": 2416579,
       "state": "uploaded",
-      "url": "https://api.github.com/repos/huimao28/douyin-notify-evo/releases/assets/944390576"
+      "url": "https://api.github.com/repos/huimao28/douyin-notify-evo/releases/assets/945629786"
     }
   ]
 }
