@@ -14,7 +14,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -24,8 +27,15 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -122,16 +132,16 @@ private val ExpressiveTypography = Typography().let { base ->
     )
 }
 
-/** Fallback Material 3 Expressive Douyin Rose-Red & Cyan palette. */
+/** Fallback Material 3 Expressive Douyin Cyan & Rose-Red palette. */
 private val DneLightColors = lightColorScheme(
-    primary = Color(0xFFB9173D),
+    primary = Color(0xFF006874),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFFFD9DE),
-    onPrimaryContainer = Color(0xFF3F0010),
-    secondary = Color(0xFF006874),
+    primaryContainer = Color(0xFF97F0FF),
+    onPrimaryContainer = Color(0xFF001F24),
+    secondary = Color(0xFFB9173D),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFF97F0FF),
-    onSecondaryContainer = Color(0xFF001F24),
+    secondaryContainer = Color(0xFFFFD9DE),
+    onSecondaryContainer = Color(0xFF3F0010),
     tertiary = Color(0xFF5D5B7D),
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE3DFFF),
@@ -149,14 +159,14 @@ private val DneLightColors = lightColorScheme(
 )
 
 private val DneDarkColors = darkColorScheme(
-    primary = Color(0xFFFFB2BC),
-    onPrimary = Color(0xFF67001F),
-    primaryContainer = Color(0xFF91002E),
-    onPrimaryContainer = Color(0xFFFFD9DE),
-    secondary = Color(0xFF4FD8EB),
-    onSecondary = Color(0xFF00363D),
-    secondaryContainer = Color(0xFF004F58),
-    onSecondaryContainer = Color(0xFF97F0FF),
+    primary = Color(0xFF4FD8EB),
+    onPrimary = Color(0xFF00363D),
+    primaryContainer = Color(0xFF004F58),
+    onPrimaryContainer = Color(0xFF97F0FF),
+    secondary = Color(0xFFFFB2BC),
+    onSecondary = Color(0xFF67001F),
+    secondaryContainer = Color(0xFF91002E),
+    onSecondaryContainer = Color(0xFFFFD9DE),
     tertiary = Color(0xFFC6C2EA),
     onTertiary = Color(0xFF2E2D4D),
     tertiaryContainer = Color(0xFF454364),
@@ -176,23 +186,46 @@ private val DneDarkColors = darkColorScheme(
 @Composable
 fun DouyinNotifyEvoTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    dynamicColor: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = remember(context, darkTheme, dynamicColor) {
+    var prefDynamic by remember(context) { mutableStateOf(Prefs.isDynamicColorEnabled(context)) }
+    DisposableEffect(context) {
+        val store = Prefs.store(context)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "dynamic_color_enabled") prefDynamic = Prefs.isDynamicColorEnabled(context)
+        }
+        store.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { store.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val useDynamic = dynamicColor ?: prefDynamic
+    val baseScheme = remember(context, darkTheme, useDynamic) {
         when {
-            dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            useDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
             darkTheme -> DneDarkColors
             else -> DneLightColors
         }
     }
+    // Gradient canvas (brand palette when Monet is off, dynamic palette when on);
+    // transparent background lets page Scaffolds show the gradient through.
+    val gradient = remember(baseScheme) {
+        Brush.verticalGradient(
+            listOf(
+                lerp(baseScheme.background, baseScheme.primary, 0.22f),
+                lerp(baseScheme.background, baseScheme.primary, 0.10f),
+                baseScheme.background,
+                lerp(baseScheme.background, Color.Black, if (darkTheme) 0.25f else 0.03f),
+            )
+        )
+    }
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = baseScheme.copy(background = Color.Transparent),
         shapes = ExpressiveShapes,
         typography = ExpressiveTypography,
-        content = content,
-    )
+    ) {
+        Box(Modifier.fillMaxSize().background(gradient)) { content() }
+    }
 }
